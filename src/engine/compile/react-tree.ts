@@ -52,11 +52,18 @@ function textJs(em: Emitter, value: StringPropValue | undefined, scope: Scope): 
   return '(' + value.parts.map((part) => (typeof part === 'string' ? JSON.stringify(part) : `String(${em.logic.compileExpr(part, scope)} ?? '')`)).join(' + ') + ')';
 }
 
+// `change` → onChange, `notice-next` → onNoticeNext, `update:modelValue` → onUpdate:modelValue (Vue's v-model event)
+export const eventProp = (event: string): string => {
+  const [head, ...rest] = event.split(':');
+  const camel = head.replace(/-(.)/g, (_, next: string) => next.toUpperCase());
+  return 'on' + camel.charAt(0).toUpperCase() + camel.slice(1) + rest.map((part) => ':' + part).join('');
+};
+
 function propsJs(em: Emitter, p: NodeProps, scope: Scope, key: string): string {
   const classes = (p.class || []).filter((c): c is string => typeof c === 'string');
   return `{ ${[
     ...Object.entries(p.inputs || {}).map(([prop, value]) => `${JSON.stringify(prop)}: ${argJs(em, value, scope)}`),
-    ...Object.entries(p.on || {}).map(([event, action]) => `${JSON.stringify('on' + event.charAt(0).toUpperCase() + event.slice(1))}: (...__a) => ${em.logic.actionRef(typeof action === 'string' ? action : '')}(...__a)`),
+    ...Object.entries(p.on || {}).map(([event, action]) => `${JSON.stringify(eventProp(event))}: (...__a) => ${em.logic.actionRef(typeof action === 'string' ? action : '')}(...__a)`),
     ...(classes.length ? [`"className": ${JSON.stringify(classes.join(' '))}`] : []),
     ...(key ? [`"key": ${key}`] : []),
   ].join(', ')} }`;

@@ -30,6 +30,15 @@ try {
   ok('a required prop left out', found.length === 1 && /'label' is missing/.test(found[0].message), JSON.stringify(found));
   write('src/pages/home/home.muten', page('Badge(label: "hola", tone: "warm") on(pick: go)'));
   ok('right props, and on(pick) read as onPick: nothing to say', !check().some((d) => d.code === 'package-type'), JSON.stringify(check()));
+  // the app's own component (a .tsx) through its tsconfig's `paths` alias, as the bundler resolves it
+  write('tsconfig.json', '{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } } }');
+  write('src/react/Card.tsx', 'export default function Card(props: { title: string; onOpen: (id: string) => void }) { void props; return null }\n');
+  const own = (call) => `screen home\nstate { n = 0 : number }\nuse react Card from "@/react/Card"\nPage {\n  ${call}\n  Text "{n}"\n}\naction go mutates n { n.set(1) }\n`;
+  write('src/pages/home/home.muten', own('Card(titel: "hola") on(open: go)'));
+  found = check().filter((d) => d.code === 'package-type');
+  ok('an own .tsx by the @/ alias: its props are checked, not "not installed"', found.length === 1 && /titel/.test(found[0].message), JSON.stringify(found));
+  write('src/pages/home/home.muten', own('Card(title: "hola") on(open: go)'));
+  ok('an own .tsx with the right props: nothing to say', !check().some((d) => d.code === 'package-type'), JSON.stringify(check().filter((d) => d.severity === 'error')));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

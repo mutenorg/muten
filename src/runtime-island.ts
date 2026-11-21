@@ -12,6 +12,22 @@
 // The island's own box is `display: contents` (no box to observe), so the nearest box around it is watched.
 const AHEAD = '100% 0px';   // a screen's height before it shows
 const waking = new Set<Promise<void>>();
+// a part of the page that could not be downloaded (a network blip, or a tab left open across a deploy that replaced its
+// files): the browser keeps that failure for the page's life, so asking again fails again. The page is loaded once more
+// instead, at most once in RELOAD_GAP_MS, so a part that is truly gone says so instead of reloading forever.
+const LOAD_FAILED = /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+const RELOADED_AT = 'muten:island-reloaded-at';
+const RELOAD_GAP_MS = 30_000;
+
+function reloadOnce(error: unknown): boolean {
+  if (!(error instanceof Error) || !LOAD_FAILED.test(error.message)) return false;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT) || 0) < RELOAD_GAP_MS) return false;
+    sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
 
 declare global { interface Window { __mutenWakeAll?: boolean } }
 
@@ -61,7 +77,7 @@ export function __island(host: Element, wake: () => Promise<void>, when = 'visib
     if (done) return;
     done = true;
     // a library that fails to load or render leaves its place empty and says why; the page goes on
-    const work = wake().catch((error: unknown) => { console.error('[muten] a React island did not wake:', error); });
+    const work = wake().catch((error: unknown) => { if (!reloadOnce(error)) console.error('[muten] a React island did not wake:', error); });
     // only an island on the screen right now holds a written-out copy up: one a screen below may load later
     if (onScreen(withBox(host))) { waking.add(work); void work.then(() => waking.delete(work)); }
   };

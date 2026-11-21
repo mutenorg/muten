@@ -26,6 +26,10 @@ ok('nested rules go with their parent, and stay with it', prune('.card{color:red
 const tsx = 'className={cn("peer group/switch inline-flex has-[>svg]:px-3", "group-data-[size=default]/switch:size-4 data-[state=checked]:translate-x-[calc(100%-2px)]")}';
 const kept = pruneCss('.group-data-\\[size\\=default\\]\\/switch\\:size-4:is(:where(.group\\/switch)[data-size=default] *){width:1rem}.has-\\[\\>svg\\]\\:px-3:has(>svg){padding:0}.data-\\[state\\=checked\\]\\:translate-x-\\[calc\\(100\\%-2px\\)\\][data-state=checked]{translate:1px}.never-used{color:red}', tsx).css;
 ok('a class with an arbitrary variant or value is read whole (shadcn\'s switch kept its thumb size)', kept.includes('size-4') && kept.includes('px-3') && kept.includes('translate-x') && !kept.includes('never-used'), kept);
+// a class with the other quote inside it, as shadcn's Button ships it in a double-quoted string
+const button = 'const b=cva("inline-flex [&_svg:not([class*=\'size-\'])]:size-4")';
+const icon = pruneCss(".\\[\\&_svg\\:not\\(\\[class\\*\\=\\'size-\\'\\]\\)\\]\\:size-4 svg:not([class*=size-]){width:1rem}", button).css;
+ok('a class with a quote inside it is read whole (every button icon kept its 16px)', icon.includes('width:1rem'), icon);
 ok('a one-letter prefix keeps nothing extra', !shippedWords('"a-" + x').prefixes.includes('a-'));
 // a library that names its classes from a constant: `const NS = 'cx-stb'` … `${NS}-bar` (minified: `${e}-bar`)
 const built = 'const e="cx-stb";el.innerHTML=`<div class="${e}"><i class="${e}-bar"></i><b class="${e}-legend-dot">`';

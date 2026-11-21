@@ -29,9 +29,20 @@ export interface TypeOracle {
 const MODULES = ['typescript', '@typescript/typescript6'];
 const OPTIONS = (ts: typeof TS): TS.CompilerOptions => ({
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-  noEmit: true, skipLibCheck: true, strict: false, allowImportingTsExtensions: true, esModuleInterop: true,
+  noEmit: true, skipLibCheck: true, strict: false, allowImportingTsExtensions: true, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX,
   lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [],
 });
+
+// the app's own import aliases (its tsconfig's `paths`, as `@/*` → `src/*`): a page's `use Screen from "@/react/…"`
+// resolves here as the bundler resolves it, so its props are checked instead of the import reading as not installed
+function appAliases(ts: typeof TS, appRoot: string): TS.CompilerOptions {
+  const file = join(appRoot, 'tsconfig.json');
+  if (!ts.sys.fileExists(file)) return {};
+  const read = ts.readConfigFile(file, (path) => ts.sys.readFile(path));
+  if (read.error) return {};
+  const { paths, baseUrl } = ts.parseJsonConfigFileContent(read.config, ts.sys, appRoot).options;
+  return paths ? { paths, baseUrl: baseUrl ?? appRoot } : {};
+}
 
 // what a React component's type looks like: a call that returns JSX, or one of React's own component types
 const COMPONENT = /JSX\.Element|ReactElement|ReactNode|ForwardRefExoticComponent|MemoExoticComponent|NamedExoticComponent|ComponentType|FunctionComponent|\bFC</;
@@ -55,15 +66,15 @@ export function loadTypeScript(appRoot: string): typeof TS | undefined {
 export function typeOracle(appRoot: string): TypeOracle | undefined {
   if (!oracles.has(appRoot)) {
     const ts = loadTypeScript(appRoot);
-    oracles.set(appRoot, ts ? programOracle(ts) : null);
+    oracles.set(appRoot, ts ? programOracle(ts, appRoot) : null);
   }
   return oracles.get(appRoot) ?? undefined;
 }
 
 // the TypeScript 6 API: a program over the virtual files, each new one built on the last so unchanged files and the
 // libraries are not parsed again
-function programOracle(ts: typeof TS): TypeOracle {
-  const options = OPTIONS(ts);
+function programOracle(ts: typeof TS, appRoot: string): TypeOracle {
+  const options = { ...OPTIONS(ts), ...appAliases(ts, appRoot) };
   let previous: TS.Program | undefined;
   const programOver = (files: ReadonlyMap<string, string>): TS.Program => {
     const host = ts.createCompilerHost(options);

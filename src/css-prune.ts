@@ -37,6 +37,10 @@ export function shippedWords(code: string): ShippedWords {
   // a Tailwind class with an arbitrary variant or value carries `=`, `>`, parentheses: `group-data-[size=default]/switch:size-4`,
   // `has-[>svg]:px-3`, `translate-x-[calc(100%-2px)]`. Read once more cut only at spaces and quotes, so those stay whole.
   for (const whole of code.match(/[^\s"'`]+/g) ?? []) words.add(whole);
+  // and a class may carry the other quote inside it: shadcn's `[&_svg:not([class*='size-'])]:size-4`, shipped in a
+  // double-quoted string. Cut once at spaces and one kind of quote, then the other, so it is read whole (21-11-2026:
+  // every button icon of a bundled panel lost its 16px and grew to 24px).
+  for (const pass of [/[^\s"`]+/g, /[^\s'`]+/g]) for (const whole of code.match(pass) ?? []) words.add(whole);
   const prefixes = [...words].filter((word) => word.endsWith('-') && word.length >= MIN_PREFIX);
   const endings = new Set([...words].filter((word) => ENDING.test(word)));
   return { words, prefixes, endings };

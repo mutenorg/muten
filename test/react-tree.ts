@@ -40,6 +40,8 @@ ok('print keeps an object prop', print(parse(`screen p\n${anim}`)).includes('ani
 const mui = 'use react Button from "@mui/material"\nstate { n = 0 : number }\naction more() mutates n { n.set(n + 1) }\nPage { Button(variant: "contained") on(click: more) class("cta") { Text "Sumar" } }';
 ok('a library component may take a primitive\'s name in its file (MUI Button)', codes(mui).length === 0, codes(mui).join());
 ok('class() is its className, on(click) its onClick', js(mui).includes('"onClick": (...__a) => more(...__a)') && js(mui).includes('"className": "cta"'));
+const kebab = mui.replace('on(click: more)', 'on(notice-next: more, sign-out: more)');
+ok('a two-word event is its camelCase handler (notice-next → onNoticeNext), as a Vue island names it', js(kebab).includes('"onNoticeNext": (...__a) => more(...__a)') && js(kebab).includes('"onSignOut": (...__a) => more(...__a)'), js(kebab).match(/"on[A-Z][^"]*"/g)?.join());
 ok('every page with React carries the picker and the slot once', (js(mui).match(/function __react_pick/g) || []).length === 1);
 
 // ── theme.muten, read by a library's provider ──

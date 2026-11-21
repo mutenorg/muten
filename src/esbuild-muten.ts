@@ -40,6 +40,7 @@ import { buildPolicy, withCsp, writeSecurityHeaders } from './dev-security.js';
 import { writeAppMap, writeBundleRecord } from './app-map-file.js';
 import { LAYOUT_PREFIX, layoutDoc, layoutLoaders } from './layout-modules.js';
 import { TEXTS_LANG, textsModule, textsLanguageModule } from './texts-modules.js';
+import { registerScssModules } from './scss-modules.js';
 import { routeLayout } from '#engine/project/layouts.js';
 import { Nt, HOST_EXTS } from '#engine/shared/vocab.js';
 import type { IR, PartDef, ThemeAdapter, Doc, Translations, ThemeRaw, ThemeKit } from '#engine/shared/types.js';
@@ -327,6 +328,8 @@ export function mutenEsbuild(root: string, model: Model, dev = false): esbuild.P
       // `~/` = src root; `/src/...` = app-absolute paths the boot emits (route imports, stylesheet)
       build.onResolve({ filter: /^~\// }, (args) => ({ path: join(root, 'src', args.path.slice(2)) }));
       build.onResolve({ filter: /^\/src\// }, (args) => ({ path: join(root, args.path) }));
+      // a component's own `.module.scss`: its class map, its stylesheet on the page once (scss-modules.ts)
+      registerScssModules(build, root, RID);
 
       build.onLoad({ filter: /.*/, namespace: VNS }, (args) => {
         if (args.path === RID) return { contents: runtimeSource(), loader: 'js', resolveDir: here };

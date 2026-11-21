@@ -10,7 +10,7 @@
 // the `solid` export condition) need their compiler and are not read here; their compiled builds are.
 import { Fmt, UseKind } from '#engine/shared/vocab.js';
 import type { Emitter, ImportDef, NodeProps } from '#engine/shared/types.js';
-import { argJs } from '#engine/compile/react-tree.js';
+import { argJs, eventProp } from '#engine/compile/react-tree.js';
 import { wakeArgs } from '#engine/compile/wake.js';
 
 interface FrameworkAdapter {
@@ -72,19 +72,13 @@ export function frameworkExports(def: ImportDef): Array<[string, string]> {
   return [...(ADAPTERS.get(def.kind || UseKind.React)?.modules || []), [libraryVar(def), def.from]];
 }
 
-// `change` → onChange, `value-change` → onValueChange, `update:modelValue` → onUpdate:modelValue (Vue's v-model event)
-const handlerName = (event: string): string => {
-  const [head, ...rest] = event.split(':');
-  const camel = head.replace(/-(.)/g, (_, next: string) => next.toUpperCase());
-  return 'on' + camel.charAt(0).toUpperCase() + camel.slice(1) + rest.map((part) => ':' + part).join('');
-};
 
 // Svelte 5 callback props are as often `onpick` (the way `onclick` is spelled) as `onPick`: a Svelte island gets both
 function propsJs(em: Emitter, p: NodeProps, lowerToo: boolean): { code: string; keys: string[] } {
   const entries: Array<[string, string]> = Object.entries(p.inputs || {}).map(([prop, value]): [string, string] => [prop, argJs(em, value)]);
   for (const [event, action] of Object.entries(p.on || {})) {
     const handler = `(...__a) => ${em.logic.actionRef(typeof action === 'string' ? action : '')}(...__a)`;
-    const name = handlerName(event);
+    const name = eventProp(event);
     entries.push([name, handler]);
     if (lowerToo && name.toLowerCase() !== name) entries.push([name.toLowerCase(), handler]);
   }
