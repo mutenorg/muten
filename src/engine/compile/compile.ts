@@ -41,7 +41,7 @@ import type { NativeGap } from '#engine/shared/types-native.js';
 import { nodeReads } from '#engine/compile/reads.js';
 import { speakTable, freeze } from '#engine/compile/translate.js';
 import { foldDoc } from '#engine/compile/fold.js';
-import { REACT_HELPERS, reactLoader, withThemeImports } from '#engine/compile/react-tree.js';
+import { REACT_HELPERS, reactLoader, reactWithPage, withThemeImports } from '#engine/compile/react-tree.js';
 import { foreignNames } from '#engine/ir/calls.js';
 import type {
   Doc, NodeProps, Scope, Stmt, Interp, StringPropValue, Value, Expr, Loc,
@@ -441,7 +441,7 @@ export function compile(page: Doc, data: { [name: string]: Value } = {}, project
   const wakeReact = hasReact && opts.format === Fmt.Module;
   const externImports = [...(doc.imports || []).map((def, index) => (wakeReact && def.kind === UseKind.React ? '' : foreignImport(def, index))),
     ...moduleCustoms.map(([name, src]) => `import { mount as __custom_${name} } from ${JSON.stringify(src.slice(CUSTOM_MODULE.length))};`),
-    ...(hasReact ? [wakeReact ? reactLoader(doc.imports || []) : REACT_RUNTIME] : []), frameworkLoader(doc.imports || [], opts.format)].filter(Boolean).join('\n');
+    ...(hasReact ? [wakeReact ? reactLoader(doc.imports || [], reactWithPage(doc)) : REACT_RUNTIME] : []), frameworkLoader(doc.imports || [], opts.format)].filter(Boolean).join('\n');
 
   // page <head> meta: title/description from the `meta` block; og:* auto-derived from them (one source).
   const metaIn = doc.meta || {};

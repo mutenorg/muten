@@ -76,5 +76,15 @@ ok('a MUI component inside a Chakra one gets MUI\'s provider too', mixed.include
 const shadcnPage = 'use react Card from "@/components/ui/card"\nPage { Card class("w-[380px]") { Text "x" } }';
 ok('a component followed straight by class(…) is the component, not a primitive of the same name', codes(shadcnPage).length === 0 && js(shadcnPage).includes('"className": "w-[380px]"'), codes(shadcnPage).join());
 
+// an island that wakes as the page opens brings React with the page: static imports, which the build lists with the
+// page's files (route-preload.ts), instead of a second and third round trip after the page's chunk. Any other wake
+// keeps loading them on demand.
+const opensWith = js('use react Chart from "recharts"\nPage { Chart(width: 400) wake load }');
+ok('wake load: React, ReactDOM and the library are imported with the page', ['react', 'react-dom/client', 'recharts'].every((from) => opensWith.includes(`from ${JSON.stringify(from)};`)) && !/import\(["']react/.test(opensWith) && !opensWith.includes('import("recharts")'), opensWith.match(/[^\n]*__react_with_[^\n]*/g)?.join('\n'));
+const later = js('use react Chart from "recharts"\nPage { Chart(width: 400) }');
+ok('the default wake still loads them when the island wakes', later.includes("import('react')") && later.includes('import("recharts")') && !later.includes('__react_with_'), later.match(/const __react_load[^\n]*/)?.[0]);
+const idle = js('use react Chart from "recharts"\nPage { Chart(width: 400) wake idle }');
+ok('wake idle does too', idle.includes('import("recharts")') && !idle.includes('__react_with_'));
+
 if (f) { console.log(`\n✗ ${f} failed`); process.exit(1); }
 console.log('\n✓ react-tree: all passed');

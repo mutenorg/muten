@@ -177,7 +177,9 @@ const LAYER = `  const __DELAY = 450;
     sub = __socket(__u, __protos, { message: (m) => sig.set({ data: __live(name, sig.get().data, m, q.at), loading: false, error: null }), error: () => sig.set({ ...sig.get(), error: 'socket error' }),
       closed: (ev) => { if (dead) return; sig.set({ ...sig.get(), loading: false, error: ev && ev.code >= 4000 && ev.code < 4500 ? 'socket ' + ev.code : sig.get().error }); } }); };
     sig.__reopen = (next) => { params = { ...params, ...(next || {}) }; sig.set({ ...sig.get(), error: null }); if (sub) sub.leave(); sub = null; open(); };
-    open(); onCleanup(() => { dead = true; if (sub) sub.leave(); }); } else {
+    // a live source that waits (\`wait: true\`) opens no socket until its first refetch: a page for someone signed out
+    // never knocks on a socket that can only refuse it
+    if (!(__SOURCES[name] && __SOURCES[name].wait)) open(); onCleanup(() => { dead = true; if (sub) sub.leave(); }); } else {
     // THE FIRST LOAD YIELDS TO ANY REFETCH. A page that loads and then asks again with params (a key, a slug) has two
     // requests in flight; the bare one usually fails and, on a slow network, lands LAST-but-one: it cleared \`loading\`
     // and showed «not found» until the real answer came. \`__refetch\` bumps \`sig.__tok\`; a changed token drops this.

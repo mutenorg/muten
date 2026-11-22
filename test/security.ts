@@ -209,6 +209,14 @@ rmSync(root, { recursive: true, force: true });
   check('another address gets its own socket', opened.length === 2);
   for (const fn of cleanups.splice(0, 3)) fn();
   check('the socket closes when its last query leaves', opened[0].closed && !opened[1].closed);
+  // a live source that waits opens no socket until its first refetch: a signed-out page never knocks on a socket that
+  // can only refuse it, and the store that knows there is a session opens it
+  const waits = dataLayer({}, { pulse: { url: 'http://app.test/live', wait: true } }, {}, {})
+  const before = opened.length
+  const pulse = waits.query('pulse', true)
+  check('a waiting live query opens no socket on its own', opened.length === before, String(opened.length - before))
+  waits.__refetch('pulse', {}, pulse)
+  check('… and opens it on its first refetch', opened.length === before + 1 && opened[opened.length - 1].url === 'ws://app.test/live', opened.map((socket) => socket.url).join(' '))
 }
 
 

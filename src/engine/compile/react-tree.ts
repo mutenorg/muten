@@ -5,7 +5,7 @@
 // The outermost one is an island (its own React root, rendered again when anything it reads changes, unmounted with
 // the page). Inside it: a React component is an element, a plain `Text` is its text, `each` / `when` are a map and a
 // condition, and any other muten node is built by muten as always and mounted where it sits (a slot), still reactive.
-import { Fmt, Nt, UseKind } from '#engine/shared/vocab.js';
+import { Fmt, Nt, UseKind, WakeMode } from '#engine/shared/vocab.js';
 import type { ArgValue, Doc, Emitter, ImportDef, NodeProps, Scope, StringPropValue, ThemeKit } from '#engine/shared/types.js';
 import { wakeArgs } from '#engine/compile/wake.js';
 
@@ -22,12 +22,22 @@ export const REACT_HELPERS = `function __react_pick(ns, head, rest) {
  *  library, in one promise kept by the module. Until then the names the island code reads are unset, and nothing reads
  *  them: an island renders only once this has resolved. React and ReactDOM are CommonJS: imported on demand, their
  *  functions sit on the module's `default` (a static import bridged that by itself). */
-export function reactLoader(imports: ImportDef[]): string {
+export function reactLoader(imports: ImportDef[], withPage = false): string {
   const libraries = imports.filter((def) => def.kind === UseKind.React && !def.script);
   const names = libraries.map((def) => `__react_ns_${def.names[0]}`);
-  const loads = ["import('react')", "import('react-dom/client')", ...libraries.map((def) => `import(${JSON.stringify(def.from)})`)];
-  return `let __react_h, __react_root${names.map((name) => `, ${name}`).join('')}, __react_ready = null;
+  const sources = ['react', 'react-dom/client', ...libraries.map((def) => def.from)];
+  // with the page: imported statically, so the build lists them with the page's files and the browser asks for all of
+  // them at once (route-preload.ts); the promise below then has nothing left to wait for
+  const statics = withPage ? sources.map((from, index) => `import * as __react_with_${index} from ${JSON.stringify(from)};\n`).join('') : '';
+  const loads = sources.map((from, index) => (withPage ? `__react_with_${index}` : index < 2 ? `import('${from}')` : `import(${JSON.stringify(from)})`));
+  return `${statics}let __react_h, __react_root${names.map((name) => `, ${name}`).join('')}, __react_ready = null;
 const __react_load = () => __react_ready || (__react_ready = Promise.all([${loads.join(', ')}]).then(([__r, __rd${names.map((_, index) => `, __l${index}`).join('')}]) => { __react_h = (__r.createElement ? __r : __r.default).createElement; __react_root = (__rd.createRoot ? __rd : __rd.default).createRoot;${names.map((name, index) => ` ${name} = __l${index};`).join('')} }));`;
+}
+
+/** Whether a React island of this page wakes as the page opens (`wake load`): then React and the page's libraries come
+ *  with the page instead of after it. Its islands share one loader, so one such island is enough. */
+export function reactWithPage(doc: Doc): boolean {
+  return Object.values(doc.nodes).some((node) => node.type === Nt.Custom && node.props?.wake?.mode === WakeMode.Load && reactImport(doc.imports, node.props.component) !== undefined);
 }
 
 /** The `use react` line a component name (or its namespace, `Dialog` of `Dialog.Root`) comes from. */
