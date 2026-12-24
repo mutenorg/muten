@@ -21,12 +21,24 @@ function continuesKey(before: Token, next: Token): boolean {
   return before.end === next.pos && (next.t === Tk.Ident || next.t === Tk.Number || (next.t === Tk.Punct && KEY_JOINS.has(next.v)));
 }
 
+/** Where each position of a text is, asked in the order they come: it counts on from the last one asked. Counting from
+ *  the top each time made a file of 8,000 texts take a second and a half to read, on every save of `muten dev`. */
+function locator(source: string): (pos: number) => Loc {
+  let line = 1, lineStart = 0, counted = 0;
+  return (pos) => {
+    if (pos < lineStart) { line = 1; lineStart = 0; counted = 0; }
+    for (let at = source.indexOf('\n', counted); at !== -1 && at < pos; at = source.indexOf('\n', at + 1)) { line += 1; lineStart = at + 1; }
+    counted = Math.max(lineStart, pos);
+    return { line, col: pos - lineStart + 1 };
+  };
+}
+
 /** One .lang file's texts, by key, with where each is written. A mistake is a located ParseError. */
 export function parseLang(source: string): { texts: { [key: string]: string }; locs: { [key: string]: Loc } } {
   const tokens = tokenize(source);
   const texts: { [key: string]: string } = {};
   const locs: { [key: string]: Loc } = {};
-  const locOf = (pos: number): Loc => { const before = source.slice(0, pos); return { line: before.split('\n').length, col: pos - before.lastIndexOf('\n') }; };
+  const locOf = locator(source);
   let i = 0;
   while (tokens[i].t !== Tk.Eof) {
     const start = tokens[i];

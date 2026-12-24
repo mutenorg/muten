@@ -32,21 +32,30 @@ export function valuesNeeded(text: string): number {
   return needed;
 }
 
+/** Every key any language has, gathered once per reading of the texts: an app calls t() in thousands of places. */
+const gathered = new WeakMap<Translations, string[]>();
+function allKeysOf(translations: Translations): string[] {
+  const known = gathered.get(translations);
+  if (known) return known;
+  const keys = [...new Set(Object.values(translations).flatMap((texts) => Object.keys(texts)))];
+  gathered.set(translations, keys);
+  return keys;
+}
+
 /** The diagnostic of one `t(…)` call, or null when it says something every language can answer. */
 export function translateDiagnostic(call: CallExpr, loc: Loc | null, translations: Translations): Diagnostic | null {
   const [key, ...values] = call.args;
-  const allKeys = [...new Set(Object.values(translations).flatMap((texts) => Object.keys(texts)))];
   if (!key) return diag('t-no-key', 't needs the key of a text: `t("login.email")`, written in src/lang/<code>.lang', { loc, from: call.fn });
   const parts = keyParts(key);
   if (parts.some((part) => part === null)) {
     const pattern = keyPattern(parts);
-    if (pattern && allKeys.some((candidate) => pattern.test(candidate))) return null;
+    if (pattern && allKeysOf(translations).some((candidate) => pattern.test(candidate))) return null;
     const shown = parts.map((part) => part ?? '…').join('');
     return diag('t-unknown-key', pattern ? `no text fits the key "${shown}": src/lang has none that starts and ends like it` : 't builds its whole key at run time, so nothing can say which texts it needs: write the fixed part in quotes, `t("plan.{tier}")`', { loc, from: call.fn });
   }
   const name = parts.join('');
   const text = Object.values(translations).map((texts) => texts[name]).find((found) => found !== undefined);
-  if (text === undefined) return diag('t-unknown-key', `no language has the text "${name}": add \`${name} "…"\` to src/lang/${Object.keys(translations).join('.lang, src/lang/')}.lang`, { loc, suggestion: closest(name, allKeys), from: call.fn });
+  if (text === undefined) return diag('t-unknown-key', `no language has the text "${name}": add \`${name} "…"\` to src/lang/${Object.keys(translations).join('.lang, src/lang/')}.lang`, { loc, suggestion: closest(name, allKeysOf(translations)), from: call.fn });
   const needed = valuesNeeded(text);
   if (values.length < needed) return diag('t-values', `"${name}" is "${text}": it fills ${needed} value${needed === 1 ? '' : 's'}, and this call passes ${values.length}. Pass them after the key: t("${name}", ${Array.from({ length: needed }, (_, index) => `value${index}`).join(', ')})`, { loc, from: call.fn });
   if (values.length > needed) return diag('t-values', `"${name}" is "${text}": it fills ${needed} value${needed === 1 ? '' : 's'}, so the last ${values.length - needed} passed here never show`, { loc, from: call.fn, severity: 'warning' });

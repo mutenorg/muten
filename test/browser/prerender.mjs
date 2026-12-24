@@ -125,6 +125,9 @@ try {
   await evaluate(`localStorage.setItem('muten:lang', 'en')`);
   await send('Page.navigate', { url: base2() + '/' });
   ok('a reader of the default language gets the copy', await until(`window.__copyShown === true`, 3000));
+  // the page may still be asking for its files: it leaves them before they go
+  await send('Page.navigate', { url: 'about:blank' });
+  await pause(200);
   rmSync(two, { recursive: true, force: true });
 } finally {
   ws.close(); browser.kill(); server.close(); server2.close();

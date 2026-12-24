@@ -68,12 +68,28 @@ try {
   console.log('✓ a minified build keeps each module\'s class names its own');
 
   // the partial is watched: the module's load names _tokens.scss, so an edit to it rebuilds the module that uses it
-  type Load = (args: { path: string }) => Promise<{ watchFiles?: string[] }>;
+  type Load = (args: { path: string }) => Promise<{ watchFiles?: string[]; contents?: string }>;
   const loads: Load[] = [];
   registerScssModules({ initialOptions: {}, onLoad: (_options: object, load: Load) => { loads.push(load); } }, ROOT, RUNTIME);
   const loaded = await loads[0]?.({ path: join(DIR, 'billing', 'Card.module.scss') });
   assert.ok(loaded?.watchFiles?.some((file) => file.endsWith('_tokens.scss')), 'the partial a module uses is watched');
   console.log('✓ the partials a module uses are watched (an edit to one rebuilds it)');
+
+  // `muten dev` asks for every module on each save: one whose files did not change is given back as it was, and an edit
+  // to the module or to a partial it uses builds it again
+  const card = join(DIR, 'billing', 'Card.module.scss');
+  const again = await loads[0]?.({ path: card });
+  assert.equal(again, loaded, 'nothing changed: the same result, not built again');
+  writeFileSync(join(DIR, '_tokens.scss'), '$ink: #0b0c0d;\n');
+  const recolored = await loads[0]?.({ path: card });
+  assert.match(recolored?.contents ?? '', /#0b0c0d/, 'an edit to the partial is built');
+  writeFileSync(card, "@use '../tokens' as t;\n.card { color: t.$ink; margin: 7px; }\n");
+  const edited = await loads[0]?.({ path: card });
+  assert.match(edited?.contents ?? '', /margin: 7px/, 'an edit to the module is built');
+  rmSync(join(DIR, '_tokens.scss'));
+  const broken: { errors?: object[] } | undefined = await loads[0]?.({ path: card });
+  assert.equal(broken?.errors?.length, 1, 'a partial that is gone is an error, never the last good result');
+  console.log('✓ a module is built again only when its files changed');
 } finally {
   rmSync(DIR, { recursive: true, force: true });
 }

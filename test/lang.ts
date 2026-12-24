@@ -20,6 +20,12 @@ const throwsAt = (fn) => { try { fn(); return null; } catch (e) { return e.loc ?
 const es = parseLang('# comentario\nhello  "Hola, {0}"\ncart.items "{0} producto | {0} productos"\n');
 ok('a .lang file is key "text" per line, dotted keys, comments skipped', es.texts.hello === 'Hola, {0}' && es.texts['cart.items'] === '{0} producto | {0} productos' && es.locs.hello.line === 2);
 ok('a key without its text in quotes is located', throwsAt(() => parseLang('a "x"\nb Hola')) === '2:3');
+// where each text is, in a file as long as a product's: counted on from the one before, never again from the top (24 Dec
+// 2026: 8,000 texts took a second and a half, at every save of `muten dev`)
+const LONG = 20_000;
+const long = parseLang(Array.from({ length: LONG }, (_, n) => `${n % 7 ? '' : '# a note\n\n'}  key.n${n} "text ${n}"`).join('\n'));
+const counted = Array.from({ length: LONG }, (_, n) => n).every((n) => long.locs[`key.n${n}`].line === n + 1 + 2 * (Math.floor(n / 7) + 1) && long.locs[`key.n${n}`].col === 3);
+ok('every text of a long file is located at its line and column', counted, JSON.stringify(long.locs.key ?? long.locs['key.n8']));
 ok('a key written twice is located at the second', throwsAt(() => parseLang('a "x"\na "y"')) === '2:1');
 
 // ── the runtime ──

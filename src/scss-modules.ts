@@ -7,6 +7,7 @@
 //   build.onLoad … registerScssModules(build, root, runtimeId)   (esbuild-muten.ts, once, inside the muten plugin)
 
 import * as esbuild from 'esbuild';
+import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -54,21 +55,40 @@ async function localSheet(css: string, name: string, minify: boolean): Promise<{
   return { classMap, sheet };
 }
 
+/** A module as it was last built here, and the files it was made of as they were then. */
+interface Built { result: esbuild.OnLoadResult; stamps: Map<string, string> }
+
+/** What tells a file changed: when it was written and its size ('' when it is gone). */
+function stampOf(file: string): string {
+  try { const { mtimeMs, size } = statSync(file); return `${mtimeMs}:${size}`; } catch { return ''; }
+}
+
+const unchanged = (built: Built): boolean => [...built.stamps].every(([file, stamp]) => stamp !== '' && stampOf(file) === stamp);
+
 /** Turns every `.module.scss` the app's code imports into its class map and its stylesheet, put on the page once. */
 export function registerScssModules(build: esbuild.PluginBuild, root: string, runtimeId: string): void {
   const minify = build.initialOptions.minify === true;
+  // `muten dev` builds again on each save, and an app has hundreds of these: only the ones whose files changed are
+  const kept = new Map<string, Built>();
   build.onLoad({ filter: MODULE_SCSS }, async (args) => {
+    const before = kept.get(args.path);
+    if (before && unchanged(before)) return before.result;
     try {
       const sass = await appSass(root);
+      const stamp = stampOf(args.path);   // before it is read: a save meanwhile builds it again
       const compiled = sass.compile(args.path, { loadPaths: [dirname(args.path), join(root, 'src')] });
       const { classMap, sheet } = await localSheet(compiled.css, sheetName(root, args.path), minify);
       const watchFiles = compiled.loadedUrls.filter((url) => url.protocol === 'file:').map((url) => fileURLToPath(url));
-      return {
+      const stamps = new Map(watchFiles.map((file) => [file, stampOf(file)]));
+      stamps.set(args.path, stamp);
+      const result: esbuild.OnLoadResult = {
         contents: `import { injectCss } from ${JSON.stringify(runtimeId)};\ninjectCss(${JSON.stringify(sheet)});\n${classMap}`,
         loader: 'js',
         resolveDir: dirname(args.path),
         watchFiles,
       };
+      kept.set(args.path, { result, stamps });
+      return result;
     } catch (error) {
       return { errors: [{ text: error instanceof Error ? error.message : String(error) }] };
     }
